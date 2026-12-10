@@ -1,0 +1,302 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NodeMCU IoT Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #10141c;
+            color: white;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: 40px auto;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #9ca3af;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: #1b2330;
+            padding: 25px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+        }
+
+        .connection {
+            color: #fbbf24;
+            margin-bottom: 20px;
+        }
+
+        .led {
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            background: #374151;
+            margin: 20px auto;
+            box-shadow: 0 0 10px #000;
+        }
+
+        .led.on {
+            background: #22c55e;
+            box-shadow: 0 0 30px #22c55e;
+        }
+
+        .led.off {
+            background: #374151;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 25px;
+        }
+
+        button {
+            padding: 13px 30px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .on-btn {
+            background: #16a34a;
+        }
+
+        .off-btn {
+            background: #dc2626;
+        }
+
+        button:hover {
+            opacity: 0.8;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #deviceStatus {
+            text-align: center;
+            margin-top: 15px;
+            color: #9ca3af;
+        }
+
+        #messages {
+            background: #10141c;
+            padding: 15px;
+            border-radius: 8px;
+            height: 220px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+
+        .message {
+            padding: 10px;
+            border-bottom: 1px solid #303b4b;
+            color: #86efac;
+            font-size: 14px;
+        }
+
+        h2 {
+            font-size: 19px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>NodeMCU IoT Dashboard</h1>
+
+    <p class="subtitle">
+        Cloud MQTT LED Control System
+    </p>
+
+    <div class="card">
+
+        <h2>Connection Status</h2>
+
+        <p class="connection" id="connection">
+            Connecting to backend...
+        </p>
+
+        <h2 style="text-align:center;">
+            Inbuilt LED
+        </h2>
+
+        <div class="led off" id="led"></div>
+
+        <p id="deviceStatus">Waiting for NodeMCU...</p>
+
+        <div class="buttons">
+
+            <button class="on-btn" id="onBtn"
+                onclick="sendCommand('ON')">
+                LED ON
+            </button>
+
+            <button class="off-btn" id="offBtn"
+                onclick="sendCommand('OFF')">
+                LED OFF
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="card">
+
+        <h2>NodeMCU Live Messages</h2>
+
+        <div id="messages">
+            <div class="message">Waiting for messages...</div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Socket.IO -->
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+
+    // Connect to the same server
+    const socket = io({
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000
+    });
+
+    const connection = document.getElementById("connection");
+    const messages = document.getElementById("messages");
+    const led = document.getElementById("led");
+    const deviceStatus = document.getElementById("deviceStatus");
+
+    const onBtn = document.getElementById("onBtn");
+    const offBtn = document.getElementById("offBtn");
+
+    // Backend connected
+    socket.on("connect", () => {
+
+        connection.innerText = "Backend Connected";
+        connection.style.color = "#22c55e";
+
+        onBtn.disabled = false;
+        offBtn.disabled = false;
+
+        addMessage("Backend Connected Successfully");
+
+    });
+
+    // Backend disconnected
+    socket.on("disconnect", () => {
+
+        connection.innerText = "Backend Disconnected";
+        connection.style.color = "#ef4444";
+
+        onBtn.disabled = true;
+        offBtn.disabled = true;
+
+        addMessage("Backend Disconnected");
+
+    });
+
+    // Connection error
+    socket.on("connect_error", (error) => {
+
+        connection.innerText = "Connection Error";
+        connection.style.color = "#ef4444";
+
+        console.log("Socket Error:", error.message);
+
+    });
+
+    // Send LED command
+    function sendCommand(command) {
+
+        if (!socket.connected) {
+            addMessage("Backend is not connected!");
+            return;
+        }
+
+        socket.emit("led-command", command);
+
+        addMessage("Command sent: " + command);
+
+    }
+
+    // Receive NodeMCU messages
+    socket.on("device-message", (data) => {
+
+        console.log(data);
+
+        addMessage(data.topic + " : " + data.message);
+
+        if (data.message === "LED ON") {
+
+            led.className = "led on";
+            deviceStatus.innerText = "LED is ON";
+
+        }
+
+        else if (data.message === "LED OFF") {
+
+            led.className = "led off";
+            deviceStatus.innerText = "LED is OFF";
+
+        }
+
+        else if (data.message === "NodeMCU ONLINE") {
+
+            deviceStatus.innerText = "NodeMCU is Online";
+
+        }
+
+    });
+
+    // Display messages
+    function addMessage(message) {
+
+        const item = document.createElement("div");
+
+        item.className = "message";
+
+        item.innerText =
+            new Date().toLocaleTimeString() + " - " + message;
+
+        messages.prepend(item);
+
+    }
+
+</script>
+
+</body>
+</html>
